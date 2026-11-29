@@ -3,7 +3,7 @@
 
 使い方: python3 tests/fixtures/tls/gen.py
   python3 + cryptography 50.0.1 で 2026-11-30 に生成。鍵は EC P-256、署名 SHA-256。
-  subject = issuer = "CN=netblame test fixture, O=Example"
+  subject = issuer = O=Example, CN=netblame test fixture (この順。x509-parser の to_string() もこの順で出す)
 """
 import datetime as dt
 import pathlib
