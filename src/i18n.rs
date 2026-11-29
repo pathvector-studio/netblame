@@ -1238,4 +1238,47 @@ mod tests {
         assert_eq!(detect_from([Some(""), None, Some("C.UTF-8")]), Lang::En);
         assert_eq!(detect_from([None::<&str>, None, None]), Lang::En);
     }
+
+    #[test]
+    fn detect_from_is_case_insensitive() {
+        // matching lowercases the value first, so upper-case locale names work
+        assert_eq!(detect_from([Some("JA_JP.UTF-8")]), Lang::Ja);
+    }
+
+    #[test]
+    fn detect_from_c_and_posix_are_english() {
+        // the portable locales never contain "ja"
+        assert_eq!(detect_from([Some("C")]), Lang::En);
+        assert_eq!(detect_from([Some("POSIX")]), Lang::En);
+        assert_eq!(detect_from([Some("C.UTF-8")]), Lang::En);
+    }
+
+    #[test]
+    fn detect_from_all_empty_values_is_english() {
+        // empty strings are skipped like unset ones, leaving the default
+        assert_eq!(detect_from([Some(""), Some(""), Some("")]), Lang::En);
+    }
+
+    #[test]
+    fn detect_from_skips_empty_values_before_deciding() {
+        // an empty LC_ALL falls through to the next variable
+        assert_eq!(
+            detect_from([Some(""), Some("ja_JP.UTF-8"), Some("en_US.UTF-8")]),
+            Lang::Ja
+        );
+        // several empty values in a row still reach the first non-empty one
+        assert_eq!(
+            detect_from([Some(""), Some(""), Some("ja_JP.UTF-8")]),
+            Lang::Ja
+        );
+    }
+
+    #[test]
+    fn detect_from_matches_ja_substring_loosely() {
+        // bare language code and the "japanese" alias both select Japanese
+        assert_eq!(detect_from([Some("ja")]), Lang::Ja);
+        assert_eq!(detect_from([Some("japanese")]), Lang::Ja);
+        // the other glibc Japanese charset variant is also Japanese
+        assert_eq!(detect_from([Some("ja_JP.EUC-JP")]), Lang::Ja);
+    }
 }
