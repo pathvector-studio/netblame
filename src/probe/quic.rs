@@ -105,4 +105,29 @@ mod tests {
             QuicOutcome::Timeout
         );
     }
+
+    // 固定する挙動: 応答を一切返さない UDP ポート (UDP 遮断の典型) に当てると、
+    // ハンドシェイクが進まず呼び出し側の timeout で QuicOutcome::Timeout になる。
+    // ソケットはテスト終了まで drop しない (drop すると ICMP port unreachable が
+    // 返り、エラー分類が変わりうるため)。127.0.0.1 のみを使い外部には出ない。
+    #[tokio::test]
+    async fn silent_udp_socket_yields_timeout() {
+        let silent = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
+        let port = silent.local_addr().expect("local_addr").port();
+
+        let report = run(
+            "localhost",
+            IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+            port,
+            Duration::from_millis(300),
+        )
+        .await;
+
+        assert!(
+            matches!(report.outcome, QuicOutcome::Timeout),
+            "unexpected outcome: {:?}",
+            report.outcome
+        );
+        drop(silent);
+    }
 }
