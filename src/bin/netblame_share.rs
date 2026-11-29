@@ -394,6 +394,7 @@ mod tests {
     async fn oversized_body_is_checked_after_rate_limit_and_uses_a_slot() {
         // 上限超過の 413 はレート制限を通った後に返り、その要求も枠を 1 回消費する。
         // 枠が 1 のとき、1 回目は 413（枠を消費）、2 回目は同じ本文でも先に 429。
+        // この結果は state_with の limiter（SlidingWindowLimiter::new(1, ..)、枠 1）に依存する。
         let state = Arc::new(AppState {
             max_body_bytes: 4,
             ..state_with(None)
