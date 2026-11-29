@@ -396,7 +396,7 @@ netblame-share [flags]
 --public-url <url>         共有リンク生成に使う公開 base URL (既定: リクエストの Host ヘッダから導出)
 ```
 
-実際のアップロード上限は `--max-body-kb` と 2 MiB (2,097,152 バイト) の小さいほうです。`src/bin/netblame_share.rs` の `create_report` は本文を `axum::body::Bytes` で受け取り、`DefaultBodyLimit` を設定していないため、`--max-body-kb` の判定より先に axum の既定の本文サイズ上限 (2 MiB) が効きます。本文が `--max-body-kb` を超える (かつ 2 MiB 以下) 場合は `413 Payload Too Large` (`report body too large`) で拒否されます。この `413` はレート制限の判定を通った場合にだけ返ります (`--rate-limit` を超えたアップロードは、本文の大きさにかかわらず先に `429` になります)。また、この `413` で拒否されたアップロードも、その IP のレート制限の枠を 1 回分消費します。本文が 2 MiB を超える場合は、`--max-body-kb` を 2048 より大きくしていても `413` (`Failed to buffer the request body: length limit exceeded`) で拒否されます。`--max-body-kb` を 2048 より大きくしても効果はありません。
+実際のアップロード上限は `--max-body-kb` と 2 MiB (2,097,152 バイト) の小さいほうです。`src/bin/netblame_share.rs` の `create_report` は本文を `axum::body::Bytes` で受け取り、`DefaultBodyLimit` を設定していないため、`--max-body-kb` の判定より先に axum の既定の本文サイズ上限 (2 MiB) が効きます。本文が `--max-body-kb` を超える (かつ 2 MiB 以下) 場合は `413 Payload Too Large` (`report body too large`) で拒否されます。この `413` はレート制限の判定を通った場合にだけ返ります (本文が 2 MiB 以下で `--rate-limit` を超えたアップロードは、`--max-body-kb` との大小にかかわらず先に `429` になります)。また、この `413` で拒否されたアップロードも、その IP のレート制限の枠を 1 回分消費します。本文が 2 MiB を超える場合は、`--max-body-kb` を 2048 より大きくしていても `413` (`Failed to buffer the request body: length limit exceeded`) で拒否されます。`--max-body-kb` を 2048 より大きくしても効果はありません。
 
 エンドポイント: `POST /api/reports` (アップロード、`{"id", "url"}` を返す)、`GET /r/{id}` (サーバサイドレンダリングされた HTML レポートページ、JS 不使用)、`GET /api/reports/{id}` (生 JSON)。
 
