@@ -255,6 +255,46 @@ mod tests {
         assert_eq!(inspect_cert(&[0x30, 0x82, 0x01, 0x00]), (None, None, false));
     }
 
+    /// 有効期限が遠い未来 (2099 年) の自己署名証明書。
+    /// 生成手順は tests/fixtures/tls/gen.py (EC P-256、秘密鍵は保存しない)。
+    const CERT_FAR_FUTURE: &[u8] = include_bytes!("../../tests/fixtures/tls/valid_far_future.der");
+    /// すでに期限切れ (2000-01-01 〜 2001-01-01) の自己署名証明書。
+    const CERT_EXPIRED: &[u8] = include_bytes!("../../tests/fixtures/tls/expired.der");
+
+    #[test]
+    fn inspect_cert_far_future_cert_is_not_expired() {
+        let (issuer, days, expired) = inspect_cert(CERT_FAR_FUTURE);
+        assert_eq!(
+            issuer.as_deref(),
+            Some("O=Example, CN=netblame test fixture")
+        );
+        // 実行日に依存するので範囲で確認する (2099 年まで 50 年超、100 年未満)
+        let days = days.expect("残り日数が取れる");
+        assert!(days > 365 * 50, "days = {days}");
+        assert!(days < 365 * 100, "days = {days}");
+        assert!(!expired);
+    }
+
+    #[test]
+    fn inspect_cert_expired_cert_is_flagged() {
+        let (issuer, days, expired) = inspect_cert(CERT_EXPIRED);
+        assert_eq!(
+            issuer.as_deref(),
+            Some("O=Example, CN=netblame test fixture")
+        );
+        // 2001 年に失効済み: 残り日数は負 (20 年以上前、実行日依存なので範囲で確認)
+        let days = days.expect("残り日数が取れる");
+        assert!(days < -365 * 20, "days = {days}");
+        assert!(days > -365 * 200, "days = {days}");
+        assert!(expired);
+    }
+
+    #[test]
+    fn inspect_cert_fixture_issuer_is_not_middlebox() {
+        let (issuer, _, _) = inspect_cert(CERT_FAR_FUTURE);
+        assert!(!looks_like_middlebox(&issuer.unwrap()));
+    }
+
     #[test]
     fn middlebox_detection_is_case_insensitive() {
         assert!(looks_like_middlebox("CN=ZSCALER ROOT CA"));
