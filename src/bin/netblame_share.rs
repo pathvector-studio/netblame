@@ -390,6 +390,26 @@ mod tests {
         assert_eq!(client_ip(&h, peer()), peer_ip());
     }
 
+    #[tokio::test]
+    async fn oversized_body_is_checked_after_rate_limit_and_uses_a_slot() {
+        // 上限超過の 413 はレート制限を通った後に返り、その要求も枠を 1 回消費する。
+        // 枠が 1 のとき、1 回目は 413（枠を消費）、2 回目は同じ本文でも先に 429。
+        let state = Arc::new(AppState {
+            max_body_bytes: 4,
+            ..state_with(None)
+        });
+        let call = || {
+            create_report(
+                State(state.clone()),
+                ConnectInfo(peer()),
+                HeaderMap::new(),
+                axum::body::Bytes::from_static(b"too large body"),
+            )
+        };
+        assert_eq!(call().await.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(call().await.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
     #[test]
     fn public_base_url_prefers_configured_value() {
         let s = state_with(Some("https://share.example.com"));
