@@ -344,9 +344,14 @@ $ netblame https://expired.badssl.com --samples 2
 ## 開発
 
 ```bash
-cargo test           # 判定エンジン + トレース解析 + パーサのユニットテスト
-cargo clippy         # 警告ゼロ
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test           # ユニットテスト
 cargo build --release
+
+# share-server feature（CI では Linux のみで実行）
+cargo clippy --all-targets --features share-server -- -D warnings
+cargo test --features share-server
 ```
 
 ## watch モード
