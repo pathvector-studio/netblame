@@ -200,9 +200,14 @@ Non-primary findings (hosts overrides, proxy presence, CDN answer differences, s
 ## Development
 
 ```bash
-cargo test           # verdict engine + trace analysis + parser unit tests
-cargo clippy         # zero warnings
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test           # unit tests
 cargo build --release
+
+# share-server feature (run in CI on Linux only)
+cargo clippy --all-targets --features share-server -- -D warnings
+cargo test --features share-server
 ```
 
 ## Watch mode
