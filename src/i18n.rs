@@ -1281,7 +1281,7 @@ mod tests {
         // another glibc Japanese charset variant is also Japanese
         assert_eq!(detect_from([Some("ja_JP.EUC-JP")]), Lang::Ja);
         // plain substring match: a value that merely contains "ja" also selects
-        // japanese (current behaviour, pinned here so a stricter match is a
+        // Japanese (current behaviour, pinned here so a stricter match is a
         // deliberate change)
         assert_eq!(detect_from([Some("ninja")]), Lang::Ja);
     }
