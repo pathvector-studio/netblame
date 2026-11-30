@@ -268,9 +268,10 @@ mod tests {
             issuer.as_deref(),
             Some("O=Example, CN=netblame test fixture")
         );
-        // 実行日に依存するので範囲で確認する (2099 年まで 50 年超、100 年未満)
+        // フィクスチャの期限は 2099 年。実行日が進んでも落ちないよう、下限は 1 年超に
+        // とどめる (目的は期限切れでないことの確認)。上限は 100 年未満
         let days = days.expect("残り日数が取れる");
-        assert!(days > 365 * 50, "days = {days}");
+        assert!(days > 365, "days = {days}");
         assert!(days < 365 * 100, "days = {days}");
         assert!(!expired);
     }
