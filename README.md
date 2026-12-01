@@ -123,8 +123,8 @@ netblame <target> [flags]
 ```
 
 - `<target>`: a URL (`https://example.com/path`, `http://host:8080`) or `host[:port]`
-  - `https` scheme or bare host → port 443 with TLS
-  - `http` scheme → port 80, no TLS
+  - `https` scheme or bare host → TLS (port 443 unless a port is given, e.g. `https://host:8443`)
+  - `http` scheme → no TLS (port 80 unless a port is given, e.g. `http://host:8080`)
   - `host:port` (other than 443/80) → plain TCP diagnosis (TLS/HTTP skipped)
 
 | Flag | Meaning | Default |
@@ -182,16 +182,16 @@ Measurement and judgment are strictly separated: each stage only appends facts t
 
 `LocalDnsBroken` / `LocalDnsSlow` / `DnsAnswerMismatch` / `NameDoesNotExist` / `TcpBlocked` / `Ipv6Broken` / `TlsCertExpired` / `TlsCertInvalid` / `TlsIntercepted` / `ProxyInterference` / `UnstablePath` / `PmtuBlackhole` / `Udp443Blocked` / `ServerSlow` / `ServerDown` / `NoProblem`
 
-Selected reasoning rules (in priority order):
+Selected reasoning rules (a subset, in priority order):
 
 - NXDOMAIN from every source → the name doesn't exist (the network is innocent)
 - Public DNS resolves but local doesn't → local DNS is down
 - Local and public answers disjoint + connection fails → reported neutrally as a local/public answer mismatch (split-horizon / filtering / rewriting)
 - All TCP refused → server-side port closed; all timeout → filtered or unreachable
 - IPv6 dead while IPv4 fine → broken IPv6 path (common in the wild)
+- TCP connects fine, but path MTU < 1500 **and** oversized DF probes vanish without any ICMP frag-needed reply → **`PmtuBlackhole`** — small packets pass while large transfers stall, the classic VPN/tunnel failure. Next step: check the tunnel MTU / enable MSS clamping
 - Fast connect (<100ms) but slow TTFB (>1000ms) → **the server is slow, the network is fine**
 - Loss ≥10% or jitter >50ms → unstable path
-- TCP connects fine, but path MTU < 1500 **and** oversized DF probes vanish without any ICMP frag-needed reply → **`PmtuBlackhole`** — small packets pass while large transfers stall, the classic VPN/tunnel failure. Next step: check the tunnel MTU / enable MSS clamping
 - TCP + TLS + HTTP all healthy, HTTP/3 was advertised via `alt-svc`, **and** every QUIC handshake attempt times out (no response at all) → **`Udp443Blocked`** — a firewall is most likely dropping UDP 443. This is intentionally the **lowest-priority** verdict: if anything bigger is wrong, that culprit wins and the QUIC finding is attached as a secondary note instead; if HTTP/3 isn't advertised in the first place, a QUIC timeout is expected and stays a secondary note, never a verdict
 - When the culprit is path-related (`TcpBlocked` / `ServerDown` / `UnstablePath`) and hop data exists, the evidence gains "last responding hop: <ip> (hop N of ~M)" and the next step gains a localization hint: dies at hop 1-2 → your home network (router/gateway); early hops → ISP; deep in the path → the far side
 
