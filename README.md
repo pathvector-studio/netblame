@@ -135,7 +135,7 @@ netblame <target> [flags]
 | `--samples <n>` | Number of latency samples | 5 |
 | `--no-color` | Disable colored output | - |
 | `--lang <en\|ja>` | Output language | auto-detect from locale |
-| `--watch [<secs>]` | Repeat the diagnosis on an interval, print a timestamped timeline; Ctrl-C shows a summary | 30 |
+| `--watch [<secs>]` | Repeat the diagnosis on an interval, print a timestamped timeline; Ctrl-C shows a summary. Cannot be combined with `--json` or `--share` (exit code `2`) | 30 |
 | `--trace` | Always run the hop-level path trace (see below) | auto |
 | `--share` | After the diagnosis, upload the full report and print a shareable URL (see below) | - |
 | `--share-url <base>` | Share server base URL to upload to | env `NETBLAME_SHARE_URL`, else `https://share.pathvector.dev` |
@@ -236,7 +236,7 @@ Report shared: https://share.pathvector.dev/r/ab12cd34ef
 
 `--share` runs the normal diagnosis first (full output still prints to your terminal), then uploads the same JSON payload as `--json` — plus `netblame_version` and `created_lang` so the server can render it — to `{base}/api/reports`. The base URL is, in priority order: `--share-url <url>`, the `NETBLAME_SHARE_URL` environment variable, then `https://share.pathvector.dev` (a hosted instance is planned but not live yet — until then, uploads to the default URL will simply fail).
 
-Upload failures print a localized warning and never change the process exit code — that code always reflects the diagnosis result, not whether the upload succeeded. `--share` cannot be combined with `--watch`.
+Upload failures print a localized warning and never change the process exit code — that code always reflects the diagnosis result, not whether the upload succeeded. `--share` cannot be combined with `--watch` (exit code `2`); neither can `--json`.
 
 ### Self-hosting the share server
 
