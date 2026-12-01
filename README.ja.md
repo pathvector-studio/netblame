@@ -121,8 +121,8 @@ netblame <target> [flags]
 ```
 
 - `<target>`: URL (`https://example.com/path`, `http://host:8080`) または `host[:port]`
-  - `https` スキームまたは素のホスト → ポート 443 + TLS
-  - `http` スキーム → ポート 80、TLS なし
+  - `https` スキームまたは素のホスト → TLS あり (ポート省略時は 443。`https://host:8443` のように指定も可)
+  - `http` スキーム → TLS なし (ポート省略時は 80。`http://host:8080` のように指定も可)
   - `host:port` (443/80 以外) → 素の TCP 診断 (TLS/HTTP はスキップ)
 
 | フラグ | 意味 | 既定値 |
@@ -323,7 +323,7 @@ $ netblame https://expired.badssl.com --samples 2
 
 犯人カテゴリ: `LocalDnsBroken` / `LocalDnsSlow` / `DnsAnswerMismatch` / `NameDoesNotExist` / `TcpBlocked` / `Ipv6Broken` / `TlsCertExpired` / `TlsCertInvalid` / `TlsIntercepted` / `ProxyInterference` / `UnstablePath` / `PmtuBlackhole` / `Udp443Blocked` / `ServerSlow` / `ServerDown` / `NoProblem`
 
-判定の考え方 (優先度順):
+判定の考え方 (抜粋・優先度順):
 
 - 全系統 NXDOMAIN → 名前が存在しない (ネットワークは無罪)
 - パブリック DNS は引けるのにローカルが引けない → ローカル DNS 死亡
@@ -331,13 +331,13 @@ $ netblame https://expired.badssl.com --samples 2
 - TCP 全滅: 全て refused → サーバ側のポート閉 / 全て timeout → フィルタ・到達不能
 - IPv6 だけ全滅で IPv4 は正常 → IPv6 経路の故障 (実環境で頻出)
 - 証明書期限切れ / ミドルボックス発行者 / チェーン不正 → TLS 系の犯人
+- TCP は通るのに、経路 MTU が 1500 未満 **かつ** 超過 DF プローブが ICMP 通知なしで消える → **`PmtuBlackhole`** — 小さい通信は通るのに大きい転送だけ止まる VPN/トンネルの典型事故。次の一手は トンネル MTU の確認 / MSS clamp
 - プロキシ設定あり + TCP 直結は成功なのに HTTP 失敗 → プロキシ干渉
 - 接続は速い (<100ms) のに TTFB が遅い (>1000ms) → **サーバが遅い。ネットワークは正常**
 - ロス ≥10% またはジッタ >50ms → 経路不安定
-- TCP は通るのに、経路 MTU が 1500 未満 **かつ** 超過 DF プローブが ICMP 通知なしで消える → **`PmtuBlackhole`** — 小さい通信は通るのに大きい転送だけ止まる VPN/トンネルの典型事故。次の一手は トンネル MTU の確認 / MSS clamp
+- ローカル DNS >200ms でパブリック <100ms → ローカル DNS が遅い
 - TCP・TLS・HTTP が全て健全、alt-svc で HTTP/3 が広告されている **かつ** QUIC ハンドシェイクが全て無応答 → **`Udp443Blocked`** — ファイアウォールが UDP 443 を落としている可能性が高い。意図的に**最低優先度**の判定であり、他により大きな問題があればそちらが主犯になり QUIC の所見は【所見】に格下げされる。そもそも HTTP/3 が広告されていない場合の QUIC タイムアウトは想定内であり、主犯にはならず【所見】止まり
 - 経路系の判定 (`TcpBlocked` / `ServerDown` / `UnstablePath`) でホップ情報がある場合、根拠に「最後に応答したホップ: <ip> (ホップ N / 推定経路長 ~M)」を追加し、止まった位置に応じて宅内 (ホップ 1-2) / ISP 網内 (序盤) / 対岸 (奥) の切り分けガイダンスを【次の一手】に追記
-- ローカル DNS >200ms でパブリック <100ms → ローカル DNS が遅い
 
 主犯にならなかった所見 (hosts 上書き、プロキシ検出、CDN による回答差、証明書の残日数僅少、非致命的な QUIC/HTTP3 異常) は【所見】として併記します。
 
