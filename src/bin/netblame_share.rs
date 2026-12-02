@@ -59,7 +59,8 @@ struct Args {
 
     /// Public base URL to build share links from (e.g.
     /// https://share.example.com). If unset, the request's Host header is
-    /// used with an https:// prefix.
+    /// used with an http:// prefix (pass this when TLS is terminated at a
+    /// reverse proxy).
     #[arg(long)]
     public_url: Option<String>,
 }

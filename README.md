@@ -140,7 +140,7 @@ netblame <target> [flags]
 | `--share` | After the diagnosis, upload the full report and print a shareable URL (see below) | - |
 | `--share-url <base>` | Share server base URL to upload to | env `NETBLAME_SHARE_URL`, else `https://share.pathvector.dev` |
 
-**Path trace auto-trigger**: without `--trace`, the hop-level trace stage runs automatically only when an earlier stage found a path problem (a TCP target timed out, packet loss > 0%, or high jitter). It adds up to ~15-30 s in the worst case, so it is skipped when everything is healthy. The trace uses tracepath-style probing (UDP + `IP_RECVERR`, **no root required**) and is **Linux-only** — on other platforms a note is printed and the stage is skipped.
+**Path trace auto-trigger**: without `--trace`, the hop-level trace stage runs automatically only when an earlier stage found a path problem (a TCP target timed out, packet loss > 0%, or high jitter). Each hop gets 2 probes with a 1 s timeout each (TTL 1-30), and the trace stops after 8 consecutive silent hops, so a path that filters ICMP entirely waits about 16 s for hops plus up to ~3.5 s for the 5 MTU probes (700 ms each), roughly 20 s. The theoretical worst case is about 64 s (30 hops × 2 probes × 1 s + 5 × 0.7 s), and the stage is hard-capped at 75 s. It is skipped when everything is healthy. The trace uses tracepath-style probing (UDP + `IP_RECVERR`, **no root required**) and is **Linux-only** — on other platforms a note is printed and the stage is skipped.
 
 **QUIC/HTTP3 probe**: the QUIC probe stage runs automatically (no flag needed) for `https` targets only, right after the HTTP stage. It is cross-platform (Linux and macOS).
 
