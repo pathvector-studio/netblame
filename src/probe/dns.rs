@@ -37,20 +37,11 @@ async fn query_system(host: &str, timeout: Duration, lang: Lang) -> DnsSourceRes
             Vec::new(),
             None,
         ),
-        Ok(Ok(Err(e))) => {
-            // getaddrinfo は NXDOMAIN と SERVFAIL を区別しにくいが、
-            // メッセージから推測する
-            let msg = e.to_string();
-            let outcome = if msg.contains("Name or service not known")
-                || msg.contains("failed to lookup address")
-                || msg.contains("nodename nor servname")
-            {
-                DnsOutcome::NxDomain
-            } else {
-                DnsOutcome::Error(msg)
-            };
-            (outcome, Vec::new(), Some(latency))
-        }
+        Ok(Ok(Err(e))) => (
+            system_error_outcome(e.to_string()),
+            Vec::new(),
+            Some(latency),
+        ),
         Ok(Ok(Ok(mut ips))) => {
             ips.sort();
             ips.dedup();
@@ -223,6 +214,19 @@ pub async fn run(
     }
 }
 
+/// getaddrinfo のエラーメッセージを `DnsOutcome` に分類する。
+/// getaddrinfo は NXDOMAIN と SERVFAIL を区別しにくいが、メッセージから推測する。
+fn system_error_outcome(msg: String) -> DnsOutcome {
+    if msg.contains("Name or service not known")
+        || msg.contains("failed to lookup address")
+        || msg.contains("nodename nor servname")
+    {
+        DnsOutcome::NxDomain
+    } else {
+        DnsOutcome::Error(msg)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -304,6 +308,52 @@ mod tests {
         assert_eq!(
             classify_error(&NetError::Msg("boom".to_string()), Lang::Ja),
             DnsOutcome::Error("boom".to_string())
+        );
+    }
+
+    #[test]
+    fn system_error_outcome_nxdomain_messages() {
+        // 3つの文言それぞれを単独で含むケースは NxDomain になる
+        for msg in [
+            "Name or service not known",
+            "failed to lookup address",
+            "nodename nor servname",
+            "failed to lookup address information: Name or service not known",
+            "failed to lookup address information: nodename nor servname provided, or not known",
+        ] {
+            assert_eq!(
+                system_error_outcome(msg.to_string()),
+                DnsOutcome::NxDomain,
+                "{msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn system_error_outcome_other_is_error_with_same_message() {
+        // 3文言のどれも含まない文字列は Error にそのまま入る
+        for msg in [
+            "Temporary failure in name resolution",
+            "connection refused",
+            "",
+        ] {
+            assert_eq!(
+                system_error_outcome(msg.to_string()),
+                DnsOutcome::Error(msg.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn system_error_outcome_temporary_failure_with_lookup_prefix_is_nxdomain() {
+        // 現状の挙動の固定: "failed to lookup address" を含むため、一時的な失敗でも
+        // NxDomain に分類されてしまう (修正ではなく既存挙動の記録)
+        assert_eq!(
+            system_error_outcome(
+                "failed to lookup address information: Temporary failure in name resolution"
+                    .to_string()
+            ),
+            DnsOutcome::NxDomain
         );
     }
 }
