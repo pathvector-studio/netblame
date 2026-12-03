@@ -39,8 +39,8 @@ fn share_with_watch_is_rejected() {
 
 #[test]
 fn json_with_watch_default_interval_is_rejected() {
-    // 秒数省略（--watch=30 形式）でも同じ
-    let out = run(&["--lang", "en", "--json", "--watch=30", "127.0.0.1:1"]);
+    // 秒数を省略（ターゲットの後ろに --watch を置き、既定の 30 秒）しても同じ
+    let out = run(&["--lang", "en", "--json", "127.0.0.1:1", "--watch"]);
     assert_conflict(&out, "error: --json cannot be combined with --watch");
 }
 
