@@ -2,6 +2,7 @@
 //!
 //! 衝突チェックは parse_target の直後（ネットワークアクセスの前）で行われ、
 //! 終了コード 2・stderr に `error: <メッセージ>`・stdout は空で終わる。
+//! メッセージは `--lang en` と `--lang ja` の両方を確認する。
 //! ターゲットは接続先が存在しない `127.0.0.1:1` を使い、万一チェックが
 //! 効かなくても外部へは出ないようにしている。
 
@@ -56,4 +57,30 @@ fn json_takes_precedence_when_both_json_and_share_with_watch() {
         "127.0.0.1:1",
     ]);
     assert_conflict(&out, "error: --json cannot be combined with --watch");
+}
+
+#[test]
+fn json_with_watch_is_rejected_ja() {
+    let out = run(&["--lang", "ja", "--json", "--watch", "5", "127.0.0.1:1"]);
+    assert_conflict(&out, "エラー: --json と --watch は同時に指定できません");
+}
+
+#[test]
+fn share_with_watch_is_rejected_ja() {
+    let out = run(&["--lang", "ja", "--share", "--watch", "5", "127.0.0.1:1"]);
+    assert_conflict(&out, "エラー: --share と --watch は同時に指定できません");
+}
+
+#[test]
+fn json_takes_precedence_when_both_json_and_share_with_watch_ja() {
+    let out = run(&[
+        "--lang",
+        "ja",
+        "--json",
+        "--share",
+        "--watch",
+        "5",
+        "127.0.0.1:1",
+    ]);
+    assert_conflict(&out, "エラー: --json と --watch は同時に指定できません");
 }
