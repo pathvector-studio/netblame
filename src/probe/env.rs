@@ -21,8 +21,21 @@ pub fn parse_resolv_conf(content: &str) -> (Vec<IpAddr>, Vec<String>) {
                     }
                 }
             }
-            Some("search") | Some("domain") => {
-                search.extend(parts.map(str::to_string));
+            // search / domain は同じ 1 つの枠を共有し、最後に現れた行が前の結果を置き換える
+            // (resolv.conf(5) DESCRIPTION: "If there are multiple search directives,
+            // only the search list from the last instance is used.")。
+            // domain は「search の旧名で 1 エントリだけ扱う」ので最初の語だけを取る。
+            // 引数の無い行は無視して前の値を残す (glibc の挙動は一次資料で未確認)
+            Some("search") => {
+                let domains: Vec<String> = parts.map(str::to_string).collect();
+                if !domains.is_empty() {
+                    search = domains;
+                }
+            }
+            Some("domain") => {
+                if let Some(d) = parts.next() {
+                    search = vec![d.to_string()];
+                }
             }
             _ => {}
         }
@@ -113,7 +126,7 @@ mod tests {
         assert_eq!(find_hosts_override(content, "other.com"), None);
     }
 
-    // ---- parse_resolv_conf: 現在の挙動を固定するテスト ----
+    // ---- parse_resolv_conf のテスト (search/domain は resolv.conf(5) に合わせ最後の行が有効) ----
 
     #[test]
     fn resolv_conf_empty_input() {
@@ -144,7 +157,9 @@ mod tests {
             .map(|s| s.parse().unwrap())
             .collect();
         assert_eq!(ns, expected);
-        assert_eq!(search, vec!["a.example", "c.example"]);
+        // search a.example は後の domain c.example に置き換わる (最後の行が有効)。
+        // コメント以降 (b.example / d.example) は含まれない
+        assert_eq!(search, vec!["c.example"]);
     }
 
     #[test]
@@ -205,37 +220,56 @@ mod tests {
     }
 
     #[test]
-    fn resolv_conf_multiple_search_lines_are_accumulated() {
-        // 実 resolv.conf (glibc) は最後の search/domain だけが有効だが、
-        // 実装は全行のドメインを出現順にすべて連結する (現在の挙動)
+    fn resolv_conf_last_search_line_wins() {
+        // resolv.conf(5) DESCRIPTION: "If there are multiple search directives,
+        // only the search list from the last instance is used."
         let content = "search a.example b.example\nsearch c.example\n";
         let (_, search) = parse_resolv_conf(content);
-        assert_eq!(search, vec!["a.example", "b.example", "c.example"]);
+        assert_eq!(search, vec!["c.example"]);
     }
 
     #[test]
-    fn resolv_conf_duplicate_search_domains_are_not_deduplicated() {
-        let content = "search a.example a.example\nsearch a.example\n";
+    fn resolv_conf_duplicate_domains_within_a_line_are_not_deduplicated() {
+        // 同一行内の重複は除去しない (実装の方針)。前の行の内容は最後の行で置き換わる
+        let content = "search x.example\nsearch a.example a.example\n";
         let (_, search) = parse_resolv_conf(content);
-        assert_eq!(search, vec!["a.example", "a.example", "a.example"]);
+        assert_eq!(search, vec!["a.example", "a.example"]);
     }
 
     #[test]
-    fn resolv_conf_search_and_domain_both_present() {
-        // search と domain は区別せず、出現順に同じ Vec へ積む
-        // (実 resolv.conf では後に書かれた方が優先され、もう一方は上書きされる)
+    fn resolv_conf_domain_takes_only_first_word() {
+        // resolv.conf(5): "The domain directive is an obsolete name for the search
+        // directive that handles one search list entry only."
+        let (_, search) = parse_resolv_conf("domain d.example extra.example\n");
+        assert_eq!(search, vec!["d.example"]);
+    }
+
+    #[test]
+    fn resolv_conf_search_and_domain_last_one_wins() {
+        // domain は search の旧名なので同じ枠を共有し、後に書かれた方が前を置き換える
+        // (resolv.conf(5) DESCRIPTION)
         let content = "domain d.example\nsearch s1.example s2.example\n";
         let (_, search) = parse_resolv_conf(content);
-        assert_eq!(search, vec!["d.example", "s1.example", "s2.example"]);
-        let content = "search s1.example\ndomain d.example\n";
+        assert_eq!(search, vec!["s1.example", "s2.example"]);
+        let content = "search s1.example s2.example\ndomain d.example\n";
         let (_, search) = parse_resolv_conf(content);
-        assert_eq!(search, vec!["s1.example", "d.example"]);
+        assert_eq!(search, vec!["d.example"]);
     }
 
     #[test]
     fn resolv_conf_search_without_domains_is_empty() {
         let (_, search) = parse_resolv_conf("search\ndomain   \n");
         assert!(search.is_empty());
+    }
+
+    #[test]
+    fn resolv_conf_argumentless_line_keeps_previous_value() {
+        // 引数の無い search/domain 行は無視して前の値を残す。
+        // この点は glibc (res_init.c) を取得できず未確認の実装方針
+        let (_, search) = parse_resolv_conf("search a.example b.example\nsearch\n");
+        assert_eq!(search, vec!["a.example", "b.example"]);
+        let (_, search) = parse_resolv_conf("domain d.example\ndomain # comment\n");
+        assert_eq!(search, vec!["d.example"]);
     }
 
     #[test]
