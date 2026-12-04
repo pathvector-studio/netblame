@@ -1636,4 +1636,40 @@ mod tests {
             Err(ParseError::UnsupportedScheme(_))
         ));
     }
+
+    #[test]
+    fn parse_empty_host() {
+        // スキームだけ、またはパスだけでホスト部が空になる入力
+        assert!(matches!(
+            parse_target("https://"),
+            Err(ParseError::EmptyHost)
+        ));
+        assert!(matches!(parse_target("/path"), Err(ParseError::EmptyHost)));
+    }
+
+    #[test]
+    fn parse_unclosed_ipv6() {
+        assert!(matches!(
+            parse_target("[::1"),
+            Err(ParseError::UnclosedIpv6)
+        ));
+    }
+
+    #[test]
+    fn parse_invalid_port_in_ipv6_literal() {
+        // IPv6 の `]:port` 経路
+        match parse_target("[::1]:abc") {
+            Err(ParseError::InvalidPort(p)) => assert_eq!(p, "abc"),
+            _ => panic!("expected InvalidPort"),
+        }
+    }
+
+    #[test]
+    fn parse_invalid_port_in_host_port() {
+        // 通常の `host:port` 経路（u16 の範囲外）
+        match parse_target("example.com:99999") {
+            Err(ParseError::InvalidPort(p)) => assert_eq!(p, "99999"),
+            _ => panic!("expected InvalidPort"),
+        }
+    }
 }
