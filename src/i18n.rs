@@ -1285,4 +1285,182 @@ mod tests {
         // deliberate change)
         assert_eq!(detect_from([Some("ninja")]), Lang::Ja);
     }
+
+    fn v4() -> IpAddr {
+        "192.0.2.1".parse().unwrap()
+    }
+
+    fn v6() -> IpAddr {
+        "2001:db8::1".parse().unwrap()
+    }
+
+    #[test]
+    fn dns_nxdomain_line_pins_both_languages() {
+        assert_eq!(
+            dns_nxdomain_line(Lang::En, "example.com"),
+            "example.com: NXDOMAIN (name does not exist)"
+        );
+        assert_eq!(
+            dns_nxdomain_line(Lang::Ja, "example.com"),
+            "example.com: NXDOMAIN (名前が存在しない)"
+        );
+    }
+
+    #[test]
+    fn tcp_refused_line_pins_both_languages_and_families() {
+        assert_eq!(
+            tcp_refused_line(Lang::En, &v4(), 443),
+            "IPv4 192.0.2.1:443 connection refused (port closed, host is alive)"
+        );
+        assert_eq!(
+            tcp_refused_line(Lang::Ja, &v4(), 443),
+            "IPv4 192.0.2.1:443 接続拒否 (ポートは閉じているがホストは生存)"
+        );
+        // current behaviour: IPv6 addresses are not bracketed
+        assert_eq!(
+            tcp_refused_line(Lang::En, &v6(), 443),
+            "IPv6 2001:db8::1:443 connection refused (port closed, host is alive)"
+        );
+        assert_eq!(
+            tcp_refused_line(Lang::Ja, &v6(), 443),
+            "IPv6 2001:db8::1:443 接続拒否 (ポートは閉じているがホストは生存)"
+        );
+    }
+
+    #[test]
+    fn tcp_timeout_line_pins_both_languages_and_families() {
+        assert_eq!(
+            tcp_timeout_line(Lang::En, &v4(), 80),
+            "IPv4 192.0.2.1:80 timed out (filtered or unreachable)"
+        );
+        assert_eq!(
+            tcp_timeout_line(Lang::Ja, &v4(), 80),
+            "IPv4 192.0.2.1:80 タイムアウト (フィルタ/到達不能)"
+        );
+        // current behaviour: IPv6 addresses are not bracketed
+        assert_eq!(
+            tcp_timeout_line(Lang::En, &v6(), 80),
+            "IPv6 2001:db8::1:80 timed out (filtered or unreachable)"
+        );
+        assert_eq!(
+            tcp_timeout_line(Lang::Ja, &v6(), 80),
+            "IPv6 2001:db8::1:80 タイムアウト (フィルタ/到達不能)"
+        );
+    }
+
+    #[test]
+    fn cert_expired_ago_line_pins_both_languages() {
+        // no singular/zero branch: the same template is used for every count
+        for (days, en, ja) in [
+            (0, "certificate expired 0 days ago", "証明書は 0 日前に失効"),
+            (1, "certificate expired 1 days ago", "証明書は 1 日前に失効"),
+            (
+                30,
+                "certificate expired 30 days ago",
+                "証明書は 30 日前に失効",
+            ),
+        ] {
+            assert_eq!(cert_expired_ago_line(Lang::En, days), en);
+            assert_eq!(cert_expired_ago_line(Lang::Ja, days), ja);
+        }
+    }
+
+    #[test]
+    fn cert_days_left_line_pins_both_languages() {
+        // no singular/zero branch: the same template is used for every count
+        for (days, en, ja) in [
+            (
+                0,
+                "certificate valid for 0 more days",
+                "証明書の残り有効期間: 0 日",
+            ),
+            (
+                1,
+                "certificate valid for 1 more days",
+                "証明書の残り有効期間: 1 日",
+            ),
+            (
+                30,
+                "certificate valid for 30 more days",
+                "証明書の残り有効期間: 30 日",
+            ),
+        ] {
+            assert_eq!(cert_days_left_line(Lang::En, days), en);
+            assert_eq!(cert_days_left_line(Lang::Ja, days), ja);
+        }
+    }
+
+    #[test]
+    fn presented_issuer_line_pins_middlebox_flag_in_both_languages() {
+        assert_eq!(
+            presented_issuer_line(Lang::En, "Example CA", true),
+            "presented issuer: Example CA (possible middlebox)"
+        );
+        assert_eq!(
+            presented_issuer_line(Lang::En, "Example CA", false),
+            "presented issuer: Example CA"
+        );
+        assert_eq!(
+            presented_issuer_line(Lang::Ja, "Example CA", true),
+            "提示された発行者: Example CA (ミドルボックスの疑い)"
+        );
+        assert_eq!(
+            presented_issuer_line(Lang::Ja, "Example CA", false),
+            "提示された発行者: Example CA"
+        );
+    }
+
+    #[test]
+    fn quic_timeout_line_pins_both_languages() {
+        assert_eq!(
+            quic_timeout_line(Lang::En, 443),
+            "no response on UDP 443 (timeout)"
+        );
+        assert_eq!(
+            quic_timeout_line(Lang::Ja, 443),
+            "UDP 443 応答なし (タイムアウト)"
+        );
+    }
+
+    #[test]
+    fn h3_not_advertised_line_pins_both_languages() {
+        assert_eq!(
+            h3_not_advertised_line(Lang::En),
+            "HTTP/3 is not advertised (no alt-svc)"
+        );
+        assert_eq!(
+            h3_not_advertised_line(Lang::Ja),
+            "HTTP/3 は広告されていません (alt-svc なし)"
+        );
+    }
+
+    #[test]
+    fn trace_hop_noreply_line_pins_both_languages_and_index_padding() {
+        // index is right-aligned to width 2
+        assert_eq!(trace_hop_noreply_line(Lang::En, 4), " 4  *  (no reply)");
+        assert_eq!(trace_hop_noreply_line(Lang::Ja, 4), " 4  *  (応答なし)");
+        assert_eq!(trace_hop_noreply_line(Lang::En, 12), "12  *  (no reply)");
+        assert_eq!(trace_hop_noreply_line(Lang::Ja, 12), "12  *  (応答なし)");
+    }
+
+    #[test]
+    fn trace_dest_reached_line_pins_both_languages() {
+        assert_eq!(
+            trace_dest_reached_line(Lang::En, 9),
+            "destination reached in 9 hops"
+        );
+        assert_eq!(
+            trace_dest_reached_line(Lang::Ja, 9),
+            "宛先に到達 (9 ホップ)"
+        );
+        // no singular branch
+        assert_eq!(
+            trace_dest_reached_line(Lang::En, 1),
+            "destination reached in 1 hops"
+        );
+        assert_eq!(
+            trace_dest_reached_line(Lang::Ja, 1),
+            "宛先に到達 (1 ホップ)"
+        );
+    }
 }
